@@ -26,6 +26,21 @@ while read -r key path; do
   printf '%s|%s|%s\0' "$path" "$url" "$ref" >> "$WORK/subs.txt"
 done < <(git config -f .gitmodules --get-regexp '^submodule\..*\.path$')
 
+init_nested() {
+  # Nested submodules (e.g. vkryl/leveldb -> jni/leveldb, jni/jni-utils)
+  local path="$1" attempt
+  if [ -f "$path/.gitmodules" ]; then
+    for attempt in 1 2 3; do
+      if git -C "$path" submodule update --init --recursive --depth 1 -q; then
+        return 0
+      fi
+      sleep $((attempt * 3))
+    done
+    echo "FAILED nested submodules: $path" >&2
+    return 1
+  fi
+}
+
 fetch_one() {
   local path url ref attempt
   IFS='|' read -r path url ref <<< "$1"
@@ -40,11 +55,13 @@ fetch_one() {
     git -C "$path" remote add origin "$url"
     if [ -n "$ref" ] && git -C "$path" fetch -q --depth 1 origin "$ref" 2> /dev/null; then
       git -C "$path" checkout -q FETCH_HEAD
+      init_nested "$path"
       echo "OK  $path @ $ref"
       return 0
     fi
     if git -C "$path" fetch -q --depth 1 origin 2> /dev/null; then
       git -C "$path" checkout -q FETCH_HEAD
+      init_nested "$path"
       echo "OK  $path @ default branch (pin: ${ref:-none})"
       return 0
     fi
@@ -53,7 +70,7 @@ fetch_one() {
   echo "FAILED: $path ($url)" >&2
   return 1
 }
-export -f fetch_one
+export -f init_nested fetch_one
 
 xargs -0 -n1 -P 8 bash -c 'fetch_one "$1"' _ < "$WORK/subs.txt"
 rm -rf "$WORK"

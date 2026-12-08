@@ -23,6 +23,8 @@ jobs:
       - name: Remove prebuilt binaries
         run: |
             find . -type f '(' -name '*.a' -o -name '*.so' -o -name '*.o' ')' -delete
+      - name: Fetch submodules
+        run: bash .github/scripts/fetch-submodules.sh
       - name: Free up some space
         run: |
           curl 'https://raw.githubusercontent.com/AmanoTeam/gha-free-space/refs/heads/master/main.sh' -sSf | bash
